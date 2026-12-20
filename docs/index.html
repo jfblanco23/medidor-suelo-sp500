@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medidor de suelo del S&amp;P 500</title>
+<meta name="description" content="Probabilidad, de 0 a 10, de que el mínimo más reciente del S&amp;P 500 sea el suelo de la caída. Se actualiza cada día.">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #f6f7f9; --ink: #191919; --muted: #666666; --rule: #e3e5e8;
+  --accent: #257de0; --line: #257de0;
+  --r0:#cce3fd; --r1:#b6d5f8; --r2:#9dc8f7; --r3:#84b9f3; --r4:#6aabf1; --r5:#519ced; --r6:#338ced; --r7:#257de0; --r8:#2370cd; --r9:#1b64be;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #191919; --surface: #222326; --ink: #efefef; --muted: #9c9c9c; --rule: #34363a;
+    --accent: #338ced; --line: #519ced;
+    --r0:#16365c; --r1:#1a4170; --r2:#1d4c84; --r3:#205899; --r4:#2364ae; --r5:#2a72c4; --r6:#338ced; --r7:#519ced; --r8:#6aabf1; --r9:#9dc8f7;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 1.15rem; margin: 40px 0 10px; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+.card { background: var(--surface); border-radius: 12px; padding: 20px; }
+#gauge { display: block; width: 100%; max-width: 520px; margin: 0 auto; }
+.big { text-align: center; font-size: 2.6rem; font-weight: 700; margin: -6px 0 0; font-variant-numeric: tabular-nums; }
+.big small { font-size: 1.1rem; font-weight: 500; color: var(--muted); }
+.lead { text-align: center; margin: 4px auto 0; max-width: 560px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 18px; }
+.fact { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.fact b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.fact span { color: var(--muted); font-size: .85rem; }
+.calc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.calc input { font: inherit; width: 130px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.calc output { font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .95rem; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+tr.now td { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .ax { fill: var(--muted); font-size: 11px; }
+.chart .grid { stroke: var(--rule); stroke-width: 1; }
+.tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--rule); border-radius: 8px;
+  padding: 6px 9px; font-size: .85rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; }
+.note { color: var(--muted); font-size: .9rem; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--accent); }
+footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--rule); padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Medidor de suelo del S&amp;P 500</h1>
+  <p class="sub" id="fechaTxt">Cargando datos…</p>
+
+  <section class="card">
+    <svg id="gauge" viewBox="-125 -125 250 135" role="img" aria-labelledby="gaugeTitle"><title id="gaugeTitle">Medidor de 0 a 10</title></svg>
+    <p class="big" id="valor">–</p>
+    <p class="lead" id="lectura"></p>
+    <div class="facts" id="facts"></div>
+  </section>
+
+  <h2>Qué cierre haría falta</h2>
+  <div id="objetivos"></div>
+  <div class="calc" style="margin-top:12px">
+    <label for="cierreIn">Prueba un cierre:</label>
+    <input id="cierreIn" type="number" step="1" inputmode="decimal">
+    <output id="cierreOut" for="cierreIn"></output>
+  </div>
+
+  <h2>Últimos dos años</h2>
+  <p class="note">Arriba, el cierre del S&amp;P 500. Abajo, la aguja (en blanco cuando el medidor está apagado). La aguja de días pasados usa la tabla de hoy.</p>
+  <div class="chart" id="chartC"></div>
+  <div class="chart" id="chartA" style="margin-top:6px"></div>
+
+  <h2>La tabla: del rebote a la probabilidad</h2>
+  <p class="note" id="tablaNota"></p>
+  <table id="tabla"><thead><tr><th>Rebote desde el mínimo</th><th>Era el suelo</th><th>Caídas</th><th>Aguja</th></tr></thead><tbody></tbody></table>
+  <details><summary>Ver las caídas usadas</summary>
+    <table id="caidas" style="margin-top:8px"><thead><tr><th>Máximo previo</th><th>Suelo</th><th>Recupera el máximo</th><th>Caída</th></tr></thead><tbody></tbody></table>
+  </details>
+
+  <h2>Cómo se calcula</h2>
+  <ol>
+    <li>El medidor se enciende cuando el S&amp;P 500 cae más de un <b>10 %</b> desde su máximo histórico (en cierre).</li>
+    <li>Toma el cierre más bajo de esa caída y mide cuánto ha rebotado el último cierre desde él.</li>
+    <li>Mira todas las caídas de más del 10 % ya terminadas desde 1950. En cada una busca la primera vez que el índice rebotó eso mismo desde un mínimo, y cuenta si ese mínimo resultó ser el suelo definitivo.</li>
+    <li>La aguja es esa proporción multiplicada por 10, interpolada entre filas de la tabla, sin bajar al pedir más rebote y con un tope de 9,5.</li>
+  </ol>
+  <p>Un cierre por debajo del mínimo devuelve la aguja al valor de partida, porque ese nuevo cierre pasa a ser el mínimo. Para calcularlo a mano solo hacen falta tres cifras: el máximo histórico, el mínimo de la caída y el cierre del día.</p>
+  <p class="note">Es una frecuencia histórica, no una predicción. Con 25 caídas, cada fila de la tabla se apoya en pocos casos. Esto no es una recomendación de inversión.</p>
+
+  <footer>
+    <span id="actualizado"></span> Datos: cierres diarios del S&amp;P 500 (Yahoo Finance; FRED como reserva). Método del apéndice «Un medidor del suelo de las caídas».
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const num = (x, d = 0) => x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: true });
+const pct = (x, d = 1) => num(x * 100, d) + ' %';
+const fecha = s => { const [y, m, d] = s.split('-'); return `${+d}-${+m}-${y}`; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function interp(x, xs, ys) {
+  if (x <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+  return ys[ys.length - 1];
+}
+
+function gauge(val) {
+  const g = $('gauge'); g.querySelectorAll(':not(title)').forEach(n => n.remove());
+  const R = 100, w = 28, gap = 0.6;
+  const pt = (deg, r) => [Math.cos(deg * Math.PI / 180) * r, -Math.sin(deg * Math.PI / 180) * r];
+  for (let i = 0; i < 10; i++) {
+    const a0 = 180 - 18 * i - gap, a1 = 180 - 18 * (i + 1) + gap;
+    const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, R - w), [x3, y3] = pt(a0, R - w);
+    el('path', { d: `M${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1} L${x2},${y2} A${R - w},${R - w} 0 0 0 ${x3},${y3}Z`, fill: `var(--r${i})` }, g);
+  }
+  for (let k = 0; k <= 10; k++) {
+    const [x, y] = pt(180 - 18 * k, 112);
+    const t = el('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink)', 'font-weight': k % 5 ? 400 : 700 }, g);
+    t.textContent = k;
+  }
+  if (val != null) {
+    const [x, y] = pt(180 - 18 * val, 92);
+    el('line', { x1: 0, y1: 0, x2: x, y2: y, stroke: 'var(--ink)', 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
+  }
+  el('circle', { cx: 0, cy: 0, r: 6, fill: 'var(--ink)' }, g);
+}
+
+function lineChart(box, pts, key, opts) {
+  const W = 720, H = opts.h, L = 46, Rm = 8, T = 8, B = 22;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': opts.label });
+  box.appendChild(svg);
+  const xs = pts.map((_, i) => i), n = pts.length;
+  const vals = pts.map(p => p[key]).filter(v => v != null);
+  const lo = opts.min ?? Math.min(...vals), hi = opts.max ?? Math.max(...vals);
+  const X = i => L + (W - L - Rm) * i / (n - 1), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  (opts.ticks || [lo, (lo + hi) / 2, hi]).forEach(v => {
+    el('line', { x1: L, x2: W - Rm, y1: Y(v), y2: Y(v), class: 'grid' }, svg);
+    el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'ax' }, svg).textContent = num(v, opts.dec || 0);
+  });
+  let lastY = '';
+  pts.forEach((p, i) => { const y = p.f.slice(0, 4); if (y !== lastY && i > 0) { el('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg).textContent = y; el('line', { x1: X(i), x2: X(i), y1: T, y2: H - B, class: 'grid' }, svg); } lastY = y; });
+  let d = '', pen = false;
+  pts.forEach((p, i) => { const v = p[key]; if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; });
+  el('path', { d, fill: 'none', stroke: 'var(--line)', 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
+  const cross = el('line', { y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' }, svg);
+  const dot = el('circle', { r: 4, fill: 'var(--line)', stroke: 'var(--bg)', 'stroke-width': 2, visibility: 'hidden' }, svg);
+  return { svg, X, Y, n, W, L, Rm, cross, dot, key };
+}
+
+function linkHover(charts, pts, tip, host) {
+  const show = i => {
+    charts.forEach(c => {
+      const v = pts[i][c.key];
+      c.cross.setAttribute('x1', c.X(i)); c.cross.setAttribute('x2', c.X(i)); c.cross.setAttribute('visibility', 'visible');
+      if (v != null) { c.dot.setAttribute('cx', c.X(i)); c.dot.setAttribute('cy', c.Y(v)); c.dot.setAttribute('visibility', 'visible'); }
+      else c.dot.setAttribute('visibility', 'hidden');
+    });
+    const p = pts[i];
+    tip.innerHTML = `<b>${fecha(p.f)}</b><br>Cierre ${num(p.c, 0)}<br>Aguja ${p.a == null ? 'apagado' : num(p.a, 1)}`;
+    tip.style.display = 'block';
+    const r = charts[0].svg.getBoundingClientRect(), x = r.width * charts[0].X(i) / charts[0].W;
+    tip.style.left = Math.min(Math.max(x + 12, 0), r.width - tip.offsetWidth) + 'px'; tip.style.top = '0px';
+  };
+  const hide = () => { tip.style.display = 'none'; charts.forEach(c => { c.cross.setAttribute('visibility', 'hidden'); c.dot.setAttribute('visibility', 'hidden'); }); };
+  charts.forEach(c => {
+    c.svg.addEventListener('pointermove', e => {
+      const r = c.svg.getBoundingClientRect(), x = (e.clientX - r.left) * c.W / r.width;
+      show(Math.round(Math.min(Math.max((x - c.L) / (c.W - c.L - c.Rm), 0), 1) * (c.n - 1)));
+    });
+    c.svg.addEventListener('pointerleave', hide);
+  });
+}
+
+fetch('datos.json', { cache: 'no-cache' }).then(r => r.json()).then(D => {
+  $('fechaTxt').textContent = `Lectura con el cierre del ${fecha(D.fecha)}: probabilidad, de 0 a 10, de que el mínimo más reciente sea el suelo de la caída.`;
+  gauge(D.aguja);
+  if (D.activo) {
+    $('valor').innerHTML = `${num(D.aguja, 1)} <small>de 10</small>`;
+    $('lectura').textContent = `En ${num(D.aguja * 10, 0)} de cada 100 caídas pasadas con este rebote, el mínimo (${num(D.minimo, 0)} el ${fecha(D.fecha_min)}) fue el suelo definitivo.`;
+  } else {
+    $('valor').innerHTML = `apagado`;
+    $('lectura').textContent = `La caída desde el máximo (${pct(D.caida_max)}) no llega al ${pct(D.umbral, 0)}. El medidor solo se enciende en caídas mayores.`;
+  }
+  const facts = [
+    [num(D.cierre, 2), `cierre del ${fecha(D.fecha)}`],
+    [num(D.maximo, 2), `máximo del ${fecha(D.fecha_max)}`],
+    [num(D.minimo, 2), `mínimo del ${fecha(D.fecha_min)}`],
+    [pct(D.caida_max), 'caída máxima desde el máximo'],
+    ['+' + pct(D.rebote), 'rebote desde el mínimo'],
+  ];
+  $('facts').innerHTML = facts.map(([b, s]) => `<div class="fact"><b>${b}</b><span>${s}</span></div>`).join('');
+
+  const T = D.tabla, rx = T.map(r => r.rebote), ry = T.map(r => r.prob_suave * 10);
+  if (D.activo) {
+    const o = D.objetivos, li = Object.entries(o).map(([k, v]) => `<li>Para marcar <b>${k}</b>: un cierre por encima de <b>${num(v.cierre, 0)}</b> (rebote del ${pct(v.rebote)}).</li>`).join('');
+    $('objetivos').innerHTML = `<ul>${li}<li>Un cierre por debajo de ${num(D.minimo, 0)} devuelve la aguja a ${num(D.aguja_en_minimo, 1)}.</li></ul>`;
+  } else {
+    $('objetivos').innerHTML = `<p>El medidor está apagado. Se encenderá con un cierre por debajo de <b>${num(D.maximo * (1 - D.umbral), 0)}</b> (un ${pct(D.umbral, 0)} por debajo del máximo).</p>`;
+  }
+  const inp = $('cierreIn'); inp.value = Math.round(D.cierre);
+  const calc = () => {
+    const c = parseFloat(inp.value); if (!(c > 0)) { $('cierreOut').textContent = ''; return; }
+    const mx = Math.max(D.maximo, c), mn = Math.min(D.minimo, c);
+    if (mn / mx - 1 > -D.umbral) { $('cierreOut').textContent = 'medidor apagado (caída menor del ' + pct(D.umbral, 0) + ')'; return; }
+    const a = interp(c / mn - 1, rx, ry);
+    $('cierreOut').textContent = `aguja ${num(a, 1)} de 10 (rebote +${pct(c / mn - 1)})`;
+  };
+  inp.addEventListener('input', calc); calc();
+
+  const H = D.historia, tip = document.createElement('div'); tip.className = 'tip'; $('chartC').appendChild(tip);
+  const c1 = lineChart($('chartC'), H, 'c', { h: 200, label: 'Cierre del S&P 500' });
+  const c2 = lineChart($('chartA'), H, 'a', { h: 130, min: 0, max: 10, ticks: [0, 5, 10], label: 'Aguja del medidor' });
+  linkHover([c1, c2], H, tip);
+
+  $('tablaNota').textContent = `${D.n_caidas} caídas de más del ${pct(D.umbral, 0)} desde ${D.desde}, ya terminadas. Se recalcula cada día con todos los datos; cambia muy poco salvo cuando termina una caída nueva.`;
+  const reb = D.activo ? D.rebote : -1;
+  let fila = -1; T.forEach((r, i) => { if (reb >= r.rebote) fila = i; });
+  $('tabla').querySelector('tbody').innerHTML = T.map((r, i) => `<tr class="${i === fila ? 'now' : ''}"><td>${pct(r.rebote, 0)}</td><td>${r.aciertos}</td><td>${r.casos}</td><td>${num(r.prob_suave * 10, 1)}</td></tr>`).join('');
+  $('caidas').querySelector('tbody').innerHTML = D.caidas.map(c => `<tr><td>${fecha(c.pico)}</td><td>${fecha(c.suelo)}</td><td>${fecha(c.recup)}</td><td>${pct(c.prof)}</td></tr>`).join('');
+  const u = new Date(D.actualizado);
+  $('actualizado').textContent = `Actualizado el ${u.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}.`;
+}).catch(e => { $('fechaTxt').textContent = 'No se pudieron cargar los datos (' + e.message + ').'; });
+</script>
+</body>
+</html>
