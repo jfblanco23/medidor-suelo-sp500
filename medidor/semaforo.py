@@ -48,14 +48,29 @@ def yahoo(simbolo, rango='6mo'):
     return s
 
 
-def fred(serie):
-    url = f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={serie}'
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+def fred(serie, desde=None):
+    if desde is None: desde = f'{pd.Timestamp.now().year - 3}-01-01'
+    url = f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={serie}&cosd={desde}'
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
         d = pd.read_csv(io.StringIO(r.read().decode()))
     d.columns = ['Date', 'Close']
     d['Close'] = pd.to_numeric(d.Close, errors='coerce')
     d = d.dropna()
     return pd.Series(d.Close.values, index=pd.to_datetime(d.Date))
+
+
+def bls_ipc():
+    """IPC-U sin desestacionalizar (la misma serie que CPIAUCNSL de FRED), de la API pública del BLS."""
+    hoy = pd.Timestamp.now().year
+    cuerpo = json.dumps({'seriesid': ['CUUR0000SA0'], 'startyear': str(hoy - 4), 'endyear': str(hoy)}).encode()
+    req = urllib.request.Request('https://api.bls.gov/publicAPI/v2/timeseries/data/', data=cuerpo,
+                                 headers={**UA, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        j = json.load(r)
+    filas = [(pd.Timestamp(int(d['year']), int(d['period'][1:]), 1), float(d['value']))
+             for d in j['Results']['series'][0]['data'] if d['period'].startswith('M') and d['period'] != 'M13']
+    if not filas: raise ValueError(j.get('message') or 'BLS sin datos')
+    return pd.Series(dict(filas)).sort_index()
 
 
 def fusionar(nombre, nuevo):
@@ -66,15 +81,15 @@ def fusionar(nombre, nuevo):
 
 def descargar():
     trabajos = [
-        ('vix.csv', [lambda: yahoo('%5EVIX'), lambda: fred('VIXCLS').iloc[-150:]]),
-        ('vix3m.csv', [lambda: yahoo('%5EVIX3M'), lambda: fred('VXVCLS').iloc[-150:]]),
+        ('vix.csv', [lambda: yahoo('%5EVIX'), lambda: fred('VIXCLS')]),
+        ('vix3m.csv', [lambda: yahoo('%5EVIX3M'), lambda: fred('VXVCLS')]),
         ('baa10y.csv', [lambda: fred('BAA10Y')]),
-        ('ipc.csv', [lambda: fred('CPIAUCNSL')]),
+        ('ipc.csv', [bls_ipc, lambda: fred('CPIAUCNSL', '2015-01-01')]),
     ]
     for nombre, fuentes in trabajos:
         for i, f in enumerate(fuentes):
             try:
-                x = f(); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
+                x = f().round(2); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
             except Exception as e:  # noqa: BLE001
                 print(f'{nombre} fuente {i + 1} falló: {e}', file=sys.stderr)
 
