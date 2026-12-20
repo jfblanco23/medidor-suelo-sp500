@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: '30 22 * * 1-5'   # de lunes a viernes, tras el cierre de Nueva York
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['medidor/**', '.github/workflows/**']
 
 permissions:
   contents: write
