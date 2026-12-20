@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Medidor de suelo del S&amp;P 500</title>
+<title>Medidor de suelo y semáforo del S&amp;P 500</title>
 <meta name="description" content="Probabilidad, de 0 a 10, de que el mínimo más reciente del S&amp;P 500 sea el suelo de la caída. Se actualiza cada día.">
 <style>
 :root {
@@ -53,12 +53,32 @@ tr.now td { background: color-mix(in srgb, var(--accent) 14%, transparent); font
 .note { color: var(--muted); font-size: .9rem; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--accent); }
+.sema { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.lamp { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem; color: #fff; font-weight: 700; flex: none; }
+.lamp.verde { background: #0aac23; } .lamp.ambar { background: #fbb315; color: #191919; } .lamp.rojo { background: #dc3c3d; }
+.sema .res b { font-size: 1.5rem; display: block; }
+.lights { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 16px; }
+.light { background: var(--bg); border-radius: 10px; padding: 10px 12px; border-left: 5px solid var(--rule); }
+.light.on { border-left-color: #dc3c3d; }
+.light .st { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.light.on .st { color: #dc3c3d; }
+.light b { display: block; margin: 2px 0; }
+.light span { color: var(--muted); font-size: .85rem; }
+.pos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
+.pos div { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.pos b { font-size: 1.3rem; }
+.band { display: flex; height: 26px; border-radius: 6px; overflow: hidden; margin-top: 8px; position: relative; }
+.band i { flex: 1; }
+.band i.n0 { background: #0aac23; } .band i.n1 { background: #fbb315; } .band i.n2 { background: #dc3c3d; }
+.legend { display: flex; gap: 14px; font-size: .85rem; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+.legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
 footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--rule); padding-top: 14px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Medidor de suelo del S&amp;P 500</h1>
+  <h1>Medidor de suelo y semáforo del S&amp;P 500</h1>
+  <p class="note" style="margin:0 0 6px"><a href="#semaforo" style="color:var(--accent)">Ir al semáforo de riesgo ↓</a></p>
   <p class="sub" id="fechaTxt">Cargando datos…</p>
 
   <section class="card">
@@ -98,8 +118,35 @@ footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1
   <p>Un cierre por debajo del mínimo devuelve la aguja al valor de partida, porque ese nuevo cierre pasa a ser el mínimo. Para calcularlo a mano solo hacen falta tres cifras: el máximo histórico, el mínimo de la caída y el cierre del día.</p>
   <p class="note">Es una frecuencia histórica, no una predicción. Con 25 caídas, cada fila de la tabla se apoya en pocos casos. Esto no es una recomendación de inversión.</p>
 
+  <h2 id="semaforo">Semáforo de riesgo</h2>
+  <p class="sub" id="semFecha" style="margin-bottom:12px"></p>
+  <section class="card">
+    <div class="sema">
+      <div class="lamp" id="lamp" role="img"></div>
+      <div class="res"><b id="semTxt"></b><span id="semSub" class="note"></span></div>
+    </div>
+    <div class="lights" id="lights"></div>
+    <div class="pos" id="pos"></div>
+    <ul class="note" id="semNotas" style="margin:14px 0 0; padding-left:18px"></ul>
+  </section>
+  <p class="note" style="margin-top:14px">Últimos dos años (luces encendidas cada día):</p>
+  <div class="chart" id="bandBox"><div class="band" id="band"></div></div>
+  <div class="legend"><span style="--c:#0aac23">verde · 0 luces</span><span style="--c:#fbb315">ámbar · 1 luz</span><span style="--c:#dc3c3d">rojo · 2 o más</span></div>
+  <details><summary>Reglas del semáforo</summary>
+    <ul>
+      <li><b>Tendencia:</b> el S&amp;P 500 cierra por debajo de su media de 200 sesiones.</li>
+      <li><b>Volatilidad:</b> el VIX cierra por encima de 25.</li>
+      <li><b>Inflación:</b> el IPC de EE. UU. sube un 5 % o más interanual y además más que tres meses antes (último dato publicado).</li>
+      <li><b>Crédito:</b> el diferencial Baa − bono a 10 años está más de 0,2 puntos por encima de su media del último año (252 sesiones).</li>
+      <li><b>Versión prudente:</b> 0 luces, 100 % en el índice; 1 luz, 50 %; 2 o más, 0 %. Si la curva del VIX se invirtió (VIX por encima del VIX a 3 meses) en las últimas 126 sesiones y lleva 10 sesiones normal, mínimo del 50 % durante 63 sesiones, salvo que vuelva a invertirse.</li>
+      <li><b>Versión con reentrada por pánico:</b> igual, pero si el VIX cerró por encima de 40 en las últimas 126 sesiones, mínimo del 50 %, y 100 % si el índice está sobre su media de 200.</li>
+      <li><b>Corto táctico (opcional):</b> índice bajo su media de 200, la media más baja que hace 20 sesiones y RSI de 2 sesiones por encima de 90. Corto del 50 % durante 5 sesiones desde el cierre siguiente.</li>
+      <li>Se mira con el cierre del día y se aplica en la sesión siguiente. No predice caídas: reduce el riesgo cuando el ambiente es peligroso.</li>
+    </ul>
+  </details>
+
   <footer>
-    <span id="actualizado"></span> Datos: cierres diarios del S&amp;P 500 (Yahoo Finance; FRED como reserva). Método del apéndice «Un medidor del suelo de las caídas».
+    <span id="actualizado"></span> Datos: S&amp;P 500, VIX y VIX a 3 meses (Yahoo Finance; FRED como reserva), diferencial BAA10Y e IPC (FRED). Método del apéndice «Un medidor del suelo de las caídas».
   </footer>
 </main>
 
@@ -234,6 +281,49 @@ fetch('datos.json', { cache: 'no-cache' }).then(r => r.json()).then(D => {
   const u = new Date(D.actualizado);
   $('actualizado').textContent = `Actualizado el ${u.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}.`;
 }).catch(e => { $('fechaTxt').textContent = 'No se pudieron cargar los datos (' + e.message + ').'; });
+fetch('semaforo.json', { cache: 'no-cache' }).then(r => r.json()).then(S => {
+  const nom = { verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo' }, ico = { verde: '✓', ambar: '!', rojo: '✕' };
+  $('semFecha').textContent = `Con el cierre del ${fecha(S.fecha)}, para la sesión siguiente.`;
+  const lamp = $('lamp'); lamp.className = 'lamp ' + S.color; lamp.textContent = ico[S.color]; lamp.setAttribute('aria-label', nom[S.color]);
+  $('semTxt').textContent = `${nom[S.color]}: ${S.luces_n} ${S.luces_n === 1 ? 'luz encendida' : 'luces encendidas'}`;
+  const L = S.luces, sig = v => v == null ? '–' : num(v, 2);
+  const it = [
+    ['Tendencia', L.tendencia, `S&P 500 ${num(L.tendencia.valor, 1)}`, `media de 200: ${num(L.tendencia.ref, 1)}`],
+    ['Volatilidad', L.volatilidad, `VIX ${sig(L.volatilidad.valor)}`, 'se enciende por encima de 25'],
+    ['Inflación', L.inflacion, L.inflacion.valor == null ? 'sin dato' : `IPC ${pct(L.inflacion.valor)}`,
+      L.inflacion.mes ? `dato de ${L.inflacion.mes.split('-').reverse().join('-')}; tres meses antes ${pct(L.inflacion.ref)}` : 'umbral 5 %'],
+    ['Crédito', L.credito, L.credito.valor == null ? 'sin dato' : `Baa−10 años ${sig(L.credito.valor)}`,
+      L.credito.media == null ? '' : `umbral ${sig(L.credito.ref)} (media ${sig(L.credito.media)} + 0,2)${L.credito.fecha ? ', dato del ' + fecha(L.credito.fecha) : ''}`],
+  ];
+  $('lights').innerHTML = it.map(([n, o, v, r]) => `<div class="light ${o.on ? 'on' : ''}"><div class="st">${o.on ? '● encendida' : '○ apagada'}</div><b>${n}: ${v}</b><span>${r}</span></div>`).join('');
+  const p = x => num(x * 100, 0) + ' %';
+  $('pos').innerHTML = `<div><span class="note">Versión prudente</span><br><b>${p(S.v1)}</b> en el índice</div>`
+    + `<div><span class="note">Versión con reentrada por pánico</span><br><b>${p(S.v2)}</b> en el índice</div>`;
+  const notas = [];
+  if (L.tendencia.on && S.luces_n === 1) notas.push(`Para volver a verde basta un cierre por encima de ${num(Math.ceil(L.tendencia.ref), 0)} (${L.tendencia.ref / L.tendencia.valor - 1 >= 0 ? '+' : ''}${pct(L.tendencia.ref / L.tendencia.valor - 1)}).`);
+  const C = S.curva;
+  if (C.activa) notas.push('Señal de salida de la curva del VIX activa: la versión prudente no baja del 50 %.');
+  else if (C.vix3m != null) notas.push(`Curva del VIX ${C.invertida ? 'invertida' : 'normal'} (VIX ${sig(C.vix)}, VIX a 3 meses ${sig(C.vix3m)})${C.invertida ? '' : `, ${C.sesiones_normal} ${C.sesiones_normal === 1 ? 'sesión' : 'sesiones'} seguidas`}. Señal de salida no activa.`);
+  notas.push(S.panico.activo ? `Reentrada por pánico activa: el VIX cerró por encima de 40 el ${fecha(S.panico.ultimo_vix40)}.`
+    : `Reentrada por pánico no activa${S.panico.ultimo_vix40 ? ` (último cierre del VIX por encima de 40: ${fecha(S.panico.ultimo_vix40)})` : ''}.`);
+  const K = S.corto;
+  notas.push(K.senal_hoy ? 'Corto táctico: SEÑAL hoy. Corto del 50 % durante 5 sesiones desde el cierre de mañana.'
+    : K.ultima_senal ? `Corto táctico: señal el ${fecha(K.ultima_senal)}, ventana de 5 sesiones.`
+    : `Corto táctico: no activo (${K.ma_sube ? 'la media de 200 sigue subiendo' : 'la media baja, pero no hay rebote fuerte'}; RSI(2) ${num(K.rsi2, 0)}).`);
+  $('semNotas').innerHTML = notas.map(n => `<li>${n}</li>`).join('');
+  $('semSub').textContent = `Posición: ${p(S.v1)} en la versión prudente y ${p(S.v2)} en la de reentrada por pánico.`;
+
+  const band = $('band'), H = S.historia;
+  band.innerHTML = H.map(h => `<i class="n${Math.min(h.n, 2)}"></i>`).join('');
+  const tip = document.createElement('div'); tip.className = 'tip'; $('bandBox').appendChild(tip);
+  band.addEventListener('pointermove', e => {
+    const r = band.getBoundingClientRect(), i = Math.min(H.length - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * H.length))), h = H[i];
+    tip.innerHTML = `<b>${fecha(h.f)}</b><br>${h.n} ${h.n === 1 ? 'luz' : 'luces'} · prudente ${p(h.v1)} · pánico ${p(h.v2)}`;
+    tip.style.display = 'block'; tip.style.top = '32px';
+    tip.style.left = Math.min(Math.max(e.clientX - r.left + 10, 0), r.width - tip.offsetWidth) + 'px';
+  });
+  band.addEventListener('pointerleave', () => tip.style.display = 'none');
+}).catch(e => { $('semFecha').textContent = 'No se pudo cargar el semáforo (' + e.message + ').'; });
 </script>
 </body>
 </html>

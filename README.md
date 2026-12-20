@@ -1,11 +1,12 @@
-# Medidor de suelo del S&P 500
+# Medidor de suelo y semáforo del S&P 500
 
 Página que muestra, de 0 a 10, la probabilidad de que el mínimo más reciente del S&P 500 sea el suelo de la caída en curso. Se actualiza sola cada día laborable.
 
 - `docs/index.html`: la página (GitHub Pages, carpeta `docs/` de la rama `main`).
 - `docs/datos.json`: la lectura del día, que escribe el cálculo.
 - `medidor/medidor.py`: descarga los cierres nuevos (Yahoo Finance; FRED si falla), calcula la lectura y escribe `datos.json`.
-- `datos/sp500_diario.csv`: cierres diarios desde 1927.
+- `medidor/semaforo.py`: descarga VIX, VIX a 3 meses (Yahoo; FRED si falla), BAA10Y e IPC (FRED), calcula el semáforo y escribe `docs/semaforo.json`.
+- `datos/`: cierres diarios del S&P 500 desde 1927, VIX, VIX3M, BAA10Y e IPC.
 - `.github/workflows/actualizar.yml`: ejecuta el cálculo de lunes a viernes a las 22:30 UTC y guarda el resultado.
 
 ## Método
@@ -23,6 +24,7 @@ Es una frecuencia histórica, no una predicción ni una recomendación de invers
 pip install pandas numpy
 python3 medidor/medidor.py            # descarga y calcula
 python3 medidor/medidor.py --sin-red  # solo calcula con el CSV
+python3 medidor/semaforo.py           # el semáforo (--sin-red igual)
 python3 -m http.server -d docs        # y abrir http://localhost:8000
 ```
 
