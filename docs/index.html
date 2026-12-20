@@ -57,7 +57,7 @@ summary { cursor: pointer; color: var(--accent); }
 .lamp { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem; color: #fff; font-weight: 700; flex: none; }
 .lamp.verde { background: #0aac23; } .lamp.ambar { background: #fbb315; color: #191919; } .lamp.rojo { background: #dc3c3d; }
 .sema .res b { font-size: 1.5rem; display: block; }
-.lights { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 16px; }
+.lights { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
 .light { background: var(--bg); border-radius: 10px; padding: 10px 12px; border-left: 5px solid var(--rule); }
 .light.on { border-left-color: #dc3c3d; }
 .light .st { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
@@ -138,6 +138,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1
       <li><b>Volatilidad:</b> el VIX cierra por encima de 25.</li>
       <li><b>Inflación:</b> el IPC de EE. UU. sube un 5 % o más interanual y además más que tres meses antes (último dato publicado).</li>
       <li><b>Crédito:</b> el diferencial Baa − bono a 10 años está más de 0,2 puntos por encima de su media del último año (252 sesiones).</li>
+      <li><b>Diésel:</b> el precio del diésel en gasolinera en EE. UU. (EIA, semanal, publicado los lunes) está más de un 30 % por encima del de hace un año. Quinta luz desde el 20-12-2026; la serie empieza en 1994.</li>
       <li><b>Versión prudente:</b> 0 luces, 100 % en el índice; 1 luz, 50 %; 2 o más, 0 %. Si la curva del VIX se invirtió (VIX por encima del VIX a 3 meses) en las últimas 126 sesiones y lleva 10 sesiones normal, mínimo del 50 % durante 63 sesiones, salvo que vuelva a invertirse.</li>
       <li><b>Versión con reentrada por pánico:</b> igual, pero si el VIX cerró por encima de 40 en las últimas 126 sesiones, mínimo del 50 %, y 100 % si el índice está sobre su media de 200.</li>
       <li><b>Corto táctico (opcional):</b> índice bajo su media de 200, la media más baja que hace 20 sesiones y RSI de 2 sesiones por encima de 90. Corto del 50 % durante 5 sesiones desde el cierre siguiente.</li>
@@ -146,7 +147,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1
   </details>
 
   <footer>
-    <span id="actualizado"></span> Datos: S&amp;P 500, VIX y VIX a 3 meses (Yahoo Finance; FRED como reserva), diferencial BAA10Y e IPC (FRED). Método del apéndice «Un medidor del suelo de las caídas».
+    <span id="actualizado"></span> Datos: S&amp;P 500, VIX y VIX a 3 meses (Yahoo Finance; FRED como reserva), diferencial BAA10Y (FRED), IPC (BLS; FRED como reserva) y precio del diésel (EIA; FRED como reserva). Método del apéndice «Un medidor del suelo de las caídas».
   </footer>
 </main>
 
@@ -295,6 +296,8 @@ fetch('semaforo.json', { cache: 'no-cache' }).then(r => r.json()).then(S => {
     ['Crédito', L.credito, L.credito.valor == null ? 'sin dato' : `Baa−10 años ${sig(L.credito.valor)}`,
       L.credito.media == null ? '' : `umbral ${sig(L.credito.ref)} (media ${sig(L.credito.media)} + 0,2)${L.credito.fecha ? ', dato del ' + fecha(L.credito.fecha) : ''}`],
   ];
+  if (L.diesel) it.push(['Diésel', L.diesel, L.diesel.valor == null ? 'sin dato' : `${L.diesel.valor >= 0 ? '+' : ''}${pct(L.diesel.valor)} interanual`,
+    `se enciende por encima de +30 %${L.diesel.precio != null ? `; ${sig(L.diesel.precio)} $/galón` : ''}${L.diesel.fecha ? ', dato del ' + fecha(L.diesel.fecha) : ''}`]);
   $('lights').innerHTML = it.map(([n, o, v, r]) => `<div class="light ${o.on ? 'on' : ''}"><div class="st">${o.on ? '● encendida' : '○ apagada'}</div><b>${n}: ${v}</b><span>${r}</span></div>`).join('');
   const p = x => num(x * 100, 0) + ' %';
   $('pos').innerHTML = `<div><span class="note">Versión prudente</span><br><b>${p(S.v1)}</b> en el índice</div>`

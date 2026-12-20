@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Semáforo de riesgo del S&P 500: cálculo para la página web.
 
-Cuatro luces (tendencia, volatilidad, inflación, crédito) y dos versiones:
+Cinco luces (tendencia, volatilidad, inflación, crédito y diésel > +30 % interanual) y dos versiones:
   V1 prudente: 0 luces 100 %, 1 luz 50 %, 2 o más 0 %; más la señal de salida de la curva del VIX.
   V2 con reentrada por pánico: si el VIX cerró > 40 en las últimas 126 sesiones, mínimo 50 %
      (100 % si además el índice está sobre su media de 200).
 Más el módulo opcional de corto táctico.
 
-Descarga VIX y VIX3M (Yahoo; VIX de FRED si falla), BAA10Y e IPC (FRED), los guarda en datos/
+Descarga VIX y VIX3M (Yahoo; VIX de FRED si falla), BAA10Y e IPC (FRED/BLS) y el precio del diésel (EIA; GASDESW de FRED si falla), los guarda en datos/
 y escribe docs/semaforo.json. Usa datos/sp500_diario.csv, que actualiza medidor.py.
 
 Uso:
@@ -83,6 +83,17 @@ def bls_ipc():
     return pd.Series(dict(filas)).sort_index()
 
 
+def eia_diesel():
+    """Precio semanal del diésel en gasolinera, EE. UU. (EIA; la misma serie que GASDESW de FRED). Se publica el lunes."""
+    url = 'https://www.eia.gov/dnav/pet/hist_xls/EMD_EPD2D_PTE_NUS_DPGw.xls'
+    with urllib.request.urlopen(url, timeout=60) as r:  # la EIA rechaza agentes con nombre propio
+        d = pd.read_excel(io.BytesIO(r.read()), sheet_name='Data 1', skiprows=2)
+    d.columns = ['Date', 'Close']
+    d['Close'] = pd.to_numeric(d.Close, errors='coerce')
+    d = d.dropna()
+    return pd.Series(d.Close.values, index=pd.to_datetime(d.Date)).sort_index()
+
+
 def fusionar(nombre, nuevo):
     viejo = leer(nombre)
     s = pd.concat([viejo, nuevo]); s = s[~s.index.duplicated(keep='last')].sort_index()
@@ -95,11 +106,12 @@ def descargar():
         ('vix3m.csv', [lambda: yahoo('%5EVIX3M'), lambda: fred('VXVCLS')]),
         ('baa10y.csv', [lambda: fred('BAA10Y')]),
         ('ipc.csv', [bls_ipc, lambda: fred('CPIAUCNSL', '2015-01-01')]),
+        ('diesel.csv', [eia_diesel, lambda: fred('GASDESW')]),
     ]
     for nombre, fuentes in trabajos:
         for i, f in enumerate(fuentes):
             try:
-                x = f().round(2); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
+                x = f().round(3 if nombre == 'diesel.csv' else 2); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
             except Exception as e:  # noqa: BLE001
                 print(f'{nombre} fuente {i + 1} falló: {e}', file=sys.stderr)
 
@@ -113,7 +125,7 @@ def rsi2(c):
 
 def calcular():
     spx = leer('sp500_diario.csv'); vix = leer('vix.csv'); v3 = leer('vix3m.csv')
-    baa = leer('baa10y.csv'); ipc = leer('ipc.csv')
+    baa = leer('baa10y.csv'); ipc = leer('ipc.csv'); dz = leer('diesel.csv')
     D = pd.DataFrame({'c': spx}).loc['1989-01-01':]
     D['ma'] = D.c.rolling(200).mean()
     D['vix'] = vix.reindex(D.index).ffill(limit=3)
@@ -138,11 +150,25 @@ def calcular():
     else:
         D['ipc_mes'] = pd.NaT; D['ipc_yoy'] = np.nan; D['ipc_yoy3'] = np.nan
 
+    # diésel: precio semanal frente al de 52 semanas antes; el dato del lunes se usa desde el miércoles
+    if len(dz):
+        dy = dz / dz.shift(52) - 1
+        fi = pd.Series(dz.index, index=dz.index)
+        dy.index = dy.index + pd.Timedelta(days=2); fi.index = dy.index
+        pr = dz.copy(); pr.index = dy.index
+        idx = D.index.union(dy.index)
+        D['dies_yoy'] = dy.reindex(idx).ffill().reindex(D.index)
+        D['dies_precio'] = pr.reindex(idx).ffill().reindex(D.index)
+        D['dies_fecha'] = fi.reindex(idx).ffill().reindex(D.index)
+    else:
+        D['dies_yoy'] = np.nan; D['dies_precio'] = np.nan; D['dies_fecha'] = pd.NaT
+
     D['L_tend'] = D.c < D.ma
     D['L_vol'] = D.vix > 25
     D['L_inf'] = (D.ipc_yoy >= 0.05) & (D.ipc_yoy > D.ipc_yoy3)
     D['L_cred'] = D.baa > D.baa_media + 0.2
-    D['luces'] = D[['L_tend', 'L_vol', 'L_inf', 'L_cred']].sum(axis=1)
+    D['L_dies'] = D.dies_yoy > 0.30
+    D['luces'] = D[['L_tend', 'L_vol', 'L_inf', 'L_cred', 'L_dies']].sum(axis=1)
     D['v1_base'] = D.luces.map({0: 1.0, 1: 0.5}).fillna(0.0)
 
     # V1: salida por la curva del VIX (invertida = VIX > VIX3M)
@@ -214,6 +240,8 @@ def main():
                           'mes': None if pd.isna(h.ipc_mes) else f'{pd.Timestamp(h.ipc_mes):%Y-%m}'},
             'credito': {'on': bool(h.L_cred), 'valor': f(h.baa), 'ref': f(h.baa_media + 0.2), 'media': f(h.baa_media),
                         'fecha': None if pd.isna(h.baa_fecha) else f'{pd.Timestamp(h.baa_fecha):%Y-%m-%d}'},
+            'diesel': {'on': bool(h.L_dies), 'valor': f(h.dies_yoy), 'ref': 0.30, 'precio': f(h.dies_precio),
+                       'fecha': None if pd.isna(h.dies_fecha) else f'{pd.Timestamp(h.dies_fecha):%Y-%m-%d}'},
         },
         'curva': {'activa': bool(h.curva), 'vix': f(h.vix), 'vix3m': f(h.v3), 'invertida': bool(h.vix > h.v3) if pd.notna(h.v3) else None,
                   'sesiones_normal': int(((D.vix <= D.v3)[::-1].cumprod()).sum())},
@@ -225,7 +253,7 @@ def main():
     L = out['luces']
     print(f"{out['fecha']}: {out['luces_n']} luces ({color}) V1 {h.v1:.0%} V2 {h.v2:.0%} | "
           f"SPX {h.c:.1f} vs MA {h.ma:.1f}; VIX {h.vix}; IPC {L['inflacion']['valor']} ({L['inflacion']['mes']}); "
-          f"BAA {h.baa} vs {h.baa_media + 0.2:.2f}; curva {h.curva}; pánico {h.panico}; RSI2 {h.rsi2:.1f}")
+          f"BAA {h.baa} vs {h.baa_media + 0.2:.2f}; diésel {L['diesel']['valor']}; curva {h.curva}; pánico {h.panico}; RSI2 {h.rsi2:.1f}")
 
 
 if __name__ == '__main__':

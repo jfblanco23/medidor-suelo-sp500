@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pandas numpy
+      - run: pip install pandas numpy xlrd
       - run: python3 medidor/medidor.py
       - run: python3 medidor/semaforo.py
         env:
