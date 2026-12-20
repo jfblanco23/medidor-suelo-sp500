@@ -14,7 +14,7 @@ Uso:
     python3 medidor/semaforo.py            # descarga y calcula
     python3 medidor/semaforo.py --sin-red  # solo calcula
 """
-import argparse, io, json, os, sys, urllib.request
+import argparse, io, json, os, sys, urllib.error, urllib.request
 from datetime import datetime, timezone
 import numpy as np, pandas as pd
 
@@ -50,6 +50,15 @@ def yahoo(simbolo, rango='6mo'):
 
 def fred(serie, desde=None):
     if desde is None: desde = f'{pd.Timestamp.now().year - 3}-01-01'
+    clave = os.environ.get('FRED_API_KEY')
+    if clave:  # API oficial de FRED (clave gratuita); responde mejor desde GitHub
+        url = (f'https://api.stlouisfed.org/fred/series/observations?series_id={serie}'
+               f'&observation_start={desde}&file_type=json&api_key={clave}')
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+            obs = json.load(r)['observations']
+        s = pd.Series({pd.Timestamp(o['date']): pd.to_numeric(o['value'], errors='coerce') for o in obs}).dropna()
+        if s.empty: raise ValueError('FRED sin datos')
+        return s
     url = f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={serie}&cosd={desde}'
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
         d = pd.read_csv(io.StringIO(r.read().decode()))
@@ -67,8 +76,9 @@ def bls_ipc():
                                  headers={**UA, 'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=60) as r:
         j = json.load(r)
-    filas = [(pd.Timestamp(int(d['year']), int(d['period'][1:]), 1), float(d['value']))
+    filas = [(pd.Timestamp(int(d['year']), int(d['period'][1:]), 1), pd.to_numeric(d['value'], errors='coerce'))
              for d in j['Results']['series'][0]['data'] if d['period'].startswith('M') and d['period'] != 'M13']
+    filas = [(t, v) for t, v in filas if pd.notna(v)]
     if not filas: raise ValueError(j.get('message') or 'BLS sin datos')
     return pd.Series(dict(filas)).sort_index()
 
@@ -161,7 +171,19 @@ def calcular():
     return D
 
 
+def sonda():
+    for url in ('https://api.stlouisfed.org/fred/series?series_id=BAA10Y&file_type=json',):
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20)
+            print('sonda', url, 'ok')
+        except urllib.error.HTTPError as e:
+            print('sonda', url, 'responde', e.code)
+        except Exception as e:  # noqa: BLE001
+            print('sonda', url, 'falla', e)
+
+
 def main():
+    if os.environ.get('SONDA'): sonda()
     p = argparse.ArgumentParser(); p.add_argument('--sin-red', action='store_true'); a = p.parse_args()
     if not a.sin_red: descargar()
     D = calcular(); D = D[D.ma.notna()]

@@ -22,6 +22,9 @@ jobs:
       - run: pip install pandas numpy
       - run: python3 medidor/medidor.py
       - run: python3 medidor/semaforo.py
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          SONDA: '1'
       - name: Guardar si hay datos nuevos
         run: |
           git config user.name "github-actions[bot]"
