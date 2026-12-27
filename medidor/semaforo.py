@@ -60,7 +60,8 @@ def fred(serie, desde=None):
         if s.empty: raise ValueError('FRED sin datos')
         return s
     url = f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={serie}&cosd={desde}'
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
+    # sin cabecera propia: FRED deja colgada la conexión con el User-Agent de UA
+    with urllib.request.urlopen(url, timeout=60) as r:
         d = pd.read_csv(io.StringIO(r.read().decode()))
     d.columns = ['Date', 'Close']
     d['Close'] = pd.to_numeric(d.Close, errors='coerce')
@@ -107,11 +108,12 @@ def descargar():
         ('baa10y.csv', [lambda: fred('BAA10Y')]),
         ('ipc.csv', [bls_ipc, lambda: fred('CPIAUCNSL', '2015-01-01')]),
         ('diesel.csv', [eia_diesel, lambda: fred('GASDESW')]),
+        ('eurusd.csv', [lambda: yahoo('EURUSD=X'), lambda: fred('DEXUSEU')]),
     ]
     for nombre, fuentes in trabajos:
         for i, f in enumerate(fuentes):
             try:
-                x = f().round(3 if nombre == 'diesel.csv' else 2); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
+                x = f().round({'diesel.csv': 3, 'eurusd.csv': 4}.get(nombre, 2)); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
             except Exception as e:  # noqa: BLE001
                 print(f'{nombre} fuente {i + 1} falló: {e}', file=sys.stderr)
 
@@ -227,6 +229,8 @@ def main():
     ult_panico = pan[pan].index[-1] if pan.any() else None
     vix_fecha = D.vix.last_valid_index()
 
+    eur = leer('eurusd.csv')  # dólares por euro; no entra en las luces, lo usa el widget del CFD
+
     hist = D.loc[t - pd.DateOffset(years=2):]
     out = {
         'actualizado': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
@@ -247,6 +251,7 @@ def main():
                   'sesiones_normal': int(((D.vix <= D.v3)[::-1].cumprod()).sum())},
         'panico': {'activo': bool(h.panico), 'ultimo_vix40': f'{ult_panico:%Y-%m-%d}' if ult_panico is not None else None},
         'corto': corto,
+        'eurusd': {'valor': f(eur.iloc[-1]), 'fecha': f'{eur.index[-1]:%Y-%m-%d}'} if len(eur) else None,
         'historia': [{'f': f'{i:%Y-%m-%d}', 'n': int(r.luces), 'v1': float(r.v1), 'v2': float(r.v2)} for i, r in hist.iterrows()],
     }
     with open(JSON, 'w') as fh: json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
