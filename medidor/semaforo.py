@@ -95,6 +95,17 @@ def eia_diesel():
     return pd.Series(d.Close.values, index=pd.to_datetime(d.Date)).sort_index()
 
 
+def eia_produccion_diesel():
+    """Producción semanal de diésel y gasóleo en EE. UU., miles de barriles al día (EIA, WDIRPUS2). No entra en las luces."""
+    url = 'https://www.eia.gov/dnav/pet/hist_xls/WDIRPUS2w.xls'
+    with urllib.request.urlopen(url, timeout=60) as r:
+        d = pd.read_excel(io.BytesIO(r.read()), sheet_name='Data 1', skiprows=2)
+    d.columns = ['Date', 'Close']
+    d['Close'] = pd.to_numeric(d.Close, errors='coerce')
+    d = d.dropna()
+    return pd.Series(d.Close.values, index=pd.to_datetime(d.Date)).sort_index()
+
+
 def fusionar(nombre, nuevo):
     viejo = leer(nombre)
     s = pd.concat([viejo, nuevo]); s = s[~s.index.duplicated(keep='last')].sort_index()
@@ -108,12 +119,13 @@ def descargar():
         ('baa10y.csv', [lambda: fred('BAA10Y')]),
         ('ipc.csv', [bls_ipc, lambda: fred('CPIAUCNSL', '2015-01-01')]),
         ('diesel.csv', [eia_diesel, lambda: fred('GASDESW')]),
+        ('diesel_produccion.csv', [eia_produccion_diesel]),  # solo informativa, para el widget
         ('eurusd.csv', [lambda: yahoo('EURUSD=X'), lambda: fred('DEXUSEU')]),
     ]
     for nombre, fuentes in trabajos:
         for i, f in enumerate(fuentes):
             try:
-                x = f().round({'diesel.csv': 3, 'eurusd.csv': 4}.get(nombre, 2)); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
+                x = f().round({'diesel.csv': 3, 'eurusd.csv': 4, 'diesel_produccion.csv': 0}.get(nombre, 2)); fusionar(nombre, x); print(f'{nombre}: {len(x)} datos (fuente {i + 1}), último {x.index[-1]:%Y-%m-%d}'); break
             except Exception as e:  # noqa: BLE001
                 print(f'{nombre} fuente {i + 1} falló: {e}', file=sys.stderr)
 
