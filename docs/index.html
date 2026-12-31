@@ -32,6 +32,8 @@ h2 { font-size: 1.15rem; margin: 40px 0 10px; }
 .big { text-align: center; font-size: 2.6rem; font-weight: 700; margin: -6px 0 0; font-variant-numeric: tabular-nums; }
 .big small { font-size: 1.1rem; font-weight: 500; color: var(--muted); }
 .lead { text-align: center; margin: 4px auto 0; max-width: 560px; }
+.zbt { text-align: center; margin: 14px auto 0; max-width: 560px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: .95rem; }
+.zbt span { color: var(--muted); font-size: .88rem; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 18px; }
 .fact { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
 .fact b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
@@ -85,6 +87,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1
     <svg id="gauge" viewBox="-125 -125 250 135" role="img" aria-labelledby="gaugeTitle"><title id="gaugeTitle">Medidor de 0 a 10</title></svg>
     <p class="big" id="valor">–</p>
     <p class="lead" id="lectura"></p>
+    <p class="zbt" id="zbt" hidden></p>
     <div class="facts" id="facts"></div>
   </section>
 
@@ -115,6 +118,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1
     <li>Mira todas las caídas de más del 10 % ya terminadas desde 1950. En cada una busca la primera vez que el índice rebotó eso mismo desde un mínimo, y cuenta si ese mínimo resultó ser el suelo definitivo.</li>
     <li>La aguja es esa proporción multiplicada por 10, interpolada entre filas de la tabla, sin bajar al pedir más rebote y con un tope de 9,5.</li>
   </ol>
+  <p><b>ZBT</b> (impulso de amplitud de Zweig): media de 10 días, con más peso a los últimos, de la parte de acciones de Nueva York que suben. Salta si pasa de menos de 0,40 a más de 0,615 en 10 sesiones o menos. En las caídas de más del 10 % desde 1965 saltó 10 veces y en 9 el mínimo era ya el suelo, pero por el rebote el medidor ya esperaba 7 de esas 10. Si no salta, no dice nada: faltó en 11 de las 20 caídas.</p>
   <p>Un cierre por debajo del mínimo devuelve la aguja al valor de partida, porque ese nuevo cierre pasa a ser el mínimo. Para calcularlo a mano solo hacen falta tres cifras: el máximo histórico, el mínimo de la caída y el cierre del día.</p>
   <p class="note">Es una frecuencia histórica, no una predicción. Con 25 caídas, cada fila de la tabla se apoya en pocos casos. Esto no es una recomendación de inversión.</p>
 
@@ -147,7 +151,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: .85rem; border-top: 1
   </details>
 
   <footer>
-    <span id="actualizado"></span> Datos: S&amp;P 500, VIX y VIX a 3 meses (Yahoo Finance; FRED como reserva), diferencial BAA10Y (FRED), IPC (BLS; FRED como reserva) y precio del diésel (EIA; FRED como reserva). Método del apéndice «Un medidor del suelo de las caídas».
+    <span id="actualizado"></span> Datos: S&amp;P 500, VIX y VIX a 3 meses (Yahoo Finance; FRED como reserva), diferencial BAA10Y (FRED), IPC (BLS; FRED como reserva), precio del diésel (EIA; FRED como reserva) y acciones que suben y bajan (McClellan Financial Publications). Método del apéndice «Un medidor del suelo de las caídas».
   </footer>
 </main>
 
@@ -282,6 +286,17 @@ fetch('datos.json', { cache: 'no-cache' }).then(r => r.json()).then(D => {
   const u = new Date(D.actualizado);
   $('actualizado').textContent = `Actualizado el ${u.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}.`;
 }).catch(e => { $('fechaTxt').textContent = 'No se pudieron cargar los datos (' + e.message + ').'; });
+// ZBT: solo informa; no cambia la aguja
+fetch('zbt.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject()).then(Z => {
+  const quedan = Z.sesiones_desde_bajo == null ? 0 : Z.plazo - Z.sesiones_desde_bajo;
+  const est = !Z.activo ? '<b>ZBT:</b> solo se tiene en cuenta con el medidor encendido.'
+    : Z.salto ? `<b>ZBT: ha saltado el ${fecha(Z.salto)}.</b> Es un dato a favor de que el mínimo sea el suelo.`
+    : `<b>ZBT: no ha saltado desde el mínimo.</b> ` + (quedan > 0
+      ? `Saltará si pasa de ${num(Z.alto, 3)} en ${quedan === 1 ? 'la próxima sesión' : `las próximas ${quedan} sesiones`}.`
+      : `Para saltar tendría que bajar antes de ${num(Z.bajo, 2)} y pasar de ${num(Z.alto, 3)} en ${Z.plazo} sesiones o menos.`);
+  $('zbt').innerHTML = `${est}<br><span>Valor: ${num(Z.valor, 2)} (${fecha(Z.fecha)}). Desde 1965: 9 aciertos de 10, pocos casos. No cambia la aguja.</span>`;
+  $('zbt').hidden = false;
+}).catch(() => {});
 fetch('semaforo.json', { cache: 'no-cache' }).then(r => r.json()).then(S => {
   const nom = { verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo' }, ico = { verde: '✓', ambar: '!', rojo: '✕' };
   $('semFecha').textContent = `Con el cierre del ${fecha(S.fecha)}, para la sesión siguiente.`;

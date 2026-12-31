@@ -6,7 +6,8 @@ Página que muestra, de 0 a 10, la probabilidad de que el mínimo más reciente 
 - `docs/datos.json`: la lectura del día, que escribe el cálculo.
 - `medidor/medidor.py`: descarga los cierres nuevos (Yahoo Finance; FRED si falla), calcula la lectura y escribe `datos.json`.
 - `medidor/semaforo.py`: descarga VIX, VIX a 3 meses (Yahoo; FRED si falla), BAA10Y e IPC (FRED), calcula el semáforo y escribe `docs/semaforo.json`.
-- `datos/`: cierres diarios del S&P 500 desde 1927, VIX, VIX3M, BAA10Y e IPC.
+- `medidor/zbt.py`: descarga los avances y descensos de Nueva York (hoja gratuita de McClellan Financial Publications), sigue la media del ZBT y escribe `docs/zbt.json`. Solo informa: no cambia la aguja.
+- `datos/`: cierres diarios del S&P 500 desde 1927, VIX, VIX3M, BAA10Y, IPC y la media del ZBT.
 - `.github/workflows/actualizar.yml`: ejecuta el cálculo de lunes a viernes a las 22:30 UTC y guarda el resultado.
 
 ## Método
@@ -21,9 +22,10 @@ Es una frecuencia histórica, no una predicción ni una recomendación de invers
 ## Uso local
 
 ```
-pip install pandas numpy
+pip install pandas numpy xlrd
 python3 medidor/medidor.py            # descarga y calcula
 python3 medidor/medidor.py --sin-red  # solo calcula con el CSV
+python3 medidor/zbt.py                # la línea del ZBT (--sin-red igual)
 python3 medidor/semaforo.py           # el semáforo (--sin-red igual)
 python3 -m http.server -d docs        # y abrir http://localhost:8000
 ```
