@@ -1,0 +1,15 @@
+name: Prueba temporal de la fuente del ZBT
+on:
+  push:
+    branches: ['claude/project-thread-j21uwy']
+permissions:
+  contents: read
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sS -m 60 -A 'Mozilla/5.0 (medidor-suelo)' -D - -o osc.xls https://www.mcoscillator.com/data/osc_data/OSC-DATA.xls
+          file osc.xls; ls -l osc.xls
+          pip install -q xlrd
+          python3 -c "import xlrd; h=xlrd.open_workbook('osc.xls').sheet_by_name('A'); print('FILAS', h.nrows)"
